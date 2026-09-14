@@ -1,280 +1,319 @@
-# CC-Router — Enrutador interactivo de modelos OpenRouter para Claude Code
+# CC-Router — Enrutador de Modelos OpenRouter para Claude Code
 
-## Propósito
-
-CC-Router simplifica el cambio de modelos en Claude Code cuando usas OpenRouter. En lugar de tener que recordar rutas de modelos o editar configuraciones manualmente, este script te permite seleccionar modelos de una lista guardada, agregar nuevos, ordenarlos por precio/velocidad/puntuación, y lanzar Claude Code con el modelo elegido automáticamente.
+**CC-Router** es una herramienta integral de línea de comandos diseñada para gestionar modelos de [OpenRouter](https://openrouter.ai), perfiles de contexto aislados, métricas de rendimiento de [Artificial Analysis](https://artificialanalysis.ai) y lanzar [Claude Code](https://docs.anthropic.com/en/docs/claude-code) enrutado dinámicamente con cualquier modelo compatible.
 
 ---
 
-## Instalación simple
+## 🚀 Instalación Rápida
 
-Ejecuta este comando en tu terminal (MacOS/Linux):
+Ejecuta el instalador automatizado en tu terminal (macOS / Linux):
 
 ```bash
 git clone --depth=1 https://github.com/ismv-dev/scripts.git && chmod +x ./scripts/setup.sh && ./scripts/setup.sh
 ```
 
-El script `setup.sh` realiza automáticamente:
-1. **Verifica/instala Claude Code** — Detecta si está instalado; si no, ofrece instalarlo vía npm o Homebrew
-2. **Configura la integración con la shell** — Añade `source cc-router.sh` a `.zshrc`, `.bashrc`, `.bash_profile`, `.profile`, `.zprofile` y `config.fish` según lo que tengas instalado
-3. **Ejecuta prueba de humo** — Verifica que `cc-router help` funciona correctamente
+El script `setup.sh` se encarga de:
+1. **Validar dependencias** (`curl`, `jq`) y verificar/instalar Claude Code mediante el instalador oficial (`curl -fsSL https://claude.ai/install.sh | bash`).
+2. **Configurar la integración de shell** añadiendo la carga automática a `.zshrc`, `.zprofile`, `.bashrc`, `.bash_profile`, `.profile` o `config.fish`.
+3. **Instalar autocompletado nativo** para Zsh, Bash y Fish.
+4. **Inicializar la estructura de configuración** en `~/.config/cc-router/`.
+5. **Ejecutar una prueba de verificación** (`smoke test`).
 
-## Instalación manual
+---
 
-### Requisitos
+## 📦 Instalación Manual
 
-- **Claude Code** instalado (`claude` disponible en PATH)
-- **curl** (para descargar datos de Artificial Analysis)
-- **jq** (para procesar JSON de Artificial Analysis; opcional si no usas `analysis-key`)
+1. Clona el repositorio o descarga `cc-router.sh`:
+   ```bash
+   git clone --depth=1 https://github.com/ismv-dev/scripts.git
+   ```
+2. Añade la siguiente línea a tu archivo de configuración (`~/.zshrc` o `~/.bashrc`):
+   ```bash
+   source /ruta/hacia/cc-router/cc-router.sh
+   ```
+3. Recarga tu terminal:
+   ```bash
+   exec $SHELL
+   ```
 
-### 1. Clonar el repositorio
+---
+
+## ⚙️ Estructura de Archivos y Configuración
+
+Toda la configuración se almacena de forma estructurada en `~/.config/cc-router/`:
+
+```text
+~/.config/cc-router/
+├── config.yaml          # Claves de API (OpenRouter, Artificial Analysis) y ajustes globales
+├── states.json          # Estado unificado (perfil activo, timestamp de verificación, modelos vistos)
+├── profiles/            # Perfiles independientes de modelos y valores predeterminados
+│   ├── default.json     # Perfil por defecto (modelos guardados, favoritos, tags, notas y defaults)
+│   └── <perfil>.json    # Perfiles adicionales creados por el usuario (work, research, etc.)
+├── history.json         # Historial de ejecuciones y lanzamientos con timestamps
+└── analysis.json        # Caché local de métricas de Artificial Analysis (TTL configurable)
+```
+
+---
+
+## 📖 Referencia Completa de Comandos
+
+### 1. Lanzamiento y Selección de Modelos
+
+| Comando | Descripción |
+|---|---|
+| `cc-router` | Abre el **selector interactivo** con búsqueda difusa (fuzzy search) y modelos favoritos. |
+| `cc-router <proveedor/modelo>` | Lanza Claude Code directamente con el modelo especificado. |
+| `cc-router <ID>` | Lanza directamente utilizando el **ID numérico estable** del modelo. |
+| `cc-router last` | Relanza inmediatamente el último modelo utilizado. |
+| `cc-router --dry-run` | **Simula** la selección y muestra las variables de entorno sin ejecutar `claude`. |
 
 ```bash
-git clone --depth=1 https://github.com/ismv-dev/scripts.git
+cc-router                            # Selector interactivo
+cc-router anthropic/claude-opus-5    # Lanzamiento directo
+cc-router 2                          # Lanzamiento por ID numérico
+cc-router last                       # Relanzar el último modelo usado
+cc-router 1 --dry-run                # Simular resolución de variables
 ```
 
-### 2. Opcional: mover solo la carpeta cc-router
+---
+
+### 2. Gestión de Modelos
+
+#### `cc-router list` / `cc-router ls`
+Muestra los modelos guardados en el perfil activo con sus IDs estables, notas, precios y métricas.
 
 ```bash
-cp -r scripts/cc-router/cc-router.sh ~
+cc-router list                       # Vista estándar con métricas clave
+cc-router list -c, --compact         # Vista compacta en una línea
+cc-router list -v, --verbose         # Vista detallada con todos los benchmarks
+cc-router list -r, --raw             # Salida en bruto (solo slugs de modelos)
+cc-router list --order-by-speed      # Ordenar por tokens/segundo
+cc-router list --order-by-price      # Ordenar por precio más económico (Price/1M)
+cc-router list --order-by-coding     # Ordenar por índice de programación (Coding Index)
+cc-router list --order-by-agentic    # Ordenar por capacidad agéntica (Intelligence Index)
+cc-router list --order-by-tokens-per-sec
+cc-router list --order-by-intelligence
 ```
 
-### 3. Agregar a la shell
-
-Añade esta línea a tu `~/.zshrc` o `~/.bashrc`:
+#### `cc-router add`
+Añade un nuevo modelo al perfil activo. Valida automáticamente la existencia del slug en el catálogo de OpenRouter.
 
 ```bash
-source ~/cc-router.sh
+cc-router add openai/gpt-5.6-sol
+cc-router add anthropic/claude-sonnet-5 --note "Modelo principal de desarrollo" --fav
+cc-router add mistralai/mistral-large-2411 --tag backend --tag fast
+cc-router add custom/model --no-validate    # Omitir validación de API
+cc-router add openai/gpt-5.6-terra --dry-run # Simular sin guardar
 ```
 
-Luego reinicia tu terminal o ejecuta `source ~/.zshrc`.
+#### `cc-router rm` / `cc-router remove` / `cc-router del`
+Elimina uno o varios modelos por nombre o por ID numérico.
 
----
-
-## Comandos
-
-### `cc-router`
-
-Lanza el selector interactivo de modelos. Muestra la lista numerada y te permite elegir uno. Luego inicia Claude Code con el modelo seleccionado enrutado a través de OpenRouter.
-
-```
-cc-router
+```bash
+cc-router rm 3                       # Eliminar por ID
+cc-router rm openai/gpt-5.6-sol      # Eliminar por nombre
+cc-router rm 2 4 5                   # Eliminar múltiples modelos simultáneamente
+cc-router rm 3 --dry-run             # Simular eliminación
 ```
 
-También puedes pasar un modelo directamente sin interactividad:
+#### `cc-router fav`
+Gestiona modelos favoritos (marcados con `*` en el selector interactivo).
 
-```
-cc-router openai/gpt-5.6-sol
-```
-
-Si configuraste un modelo por defecto con `cc-router default`, se usará ese modelo automáticamente al ejecutar `cc-router` sin argumentos.
-
----
-
-### `cc-router models`
-
-Lista los modelos más recientes por proveedor usando datos de Artificial Analysis. Requiere tener configurada la API key con `cc-router analysis-key`.
-
-```
-cc-router models                # top 3 modelos por proveedor (default)
-cc-router models -c 5           # top 5 modelos por proveedor
-cc-router models --all          # muestra todos los proveedores (no solo los principales)
+```bash
+cc-router fav                        # Listar modelos favoritos
+cc-router fav 2                      # Marcar modelo ID 2 como favorito
+cc-router fav remove 2               # Desmarcar de favoritos
+cc-router fav toggle 2               # Alternar estado de favorito
 ```
 
-**Banderas:**
+#### `cc-router tag` / `cc-router tags`
+Organiza modelos mediante etiquetas personalizadas.
 
-| Bandera | Descripción |
-|---|---|
-| `-c <n>` | Número de modelos a mostrar por proveedor (default: 3) |
-| `--all` | Incluye todos los proveedores, no solo los principales (anthropic, openai, google, deepseek, kimi, alibaba) |
-
-**Ejemplo de salida:**
-
+```bash
+cc-router tag                        # Listar todos los tags asignados
+cc-router tag 1 coding python        # Asignar tags 'coding' y 'python' al modelo ID 1
+cc-router tag remove 1 python        # Remover tag 'python' del modelo ID 1
 ```
-Anthropic:
-    - claude-opus-5
-    - claude-sonnet-5
-    - claude-haiku-5
 
-OpenAI:
-    - gpt-5.6-sol
-    - gpt-5.6-terra
-    - gpt-5.6-luna
+#### `cc-router note`
+Añade o consulta notas descriptivas asociadas a cada modelo.
 
-Google:
-    - gemini-2.5-pro
-    - gemini-2.5-flash
-    - gemini-2.0-flash
+```bash
+cc-router note                       # Listar todas las notas guardadas
+cc-router note 1 "Ideal para refactorización en TypeScript"
+cc-router note remove 1              # Eliminar la nota del modelo ID 1
+```
+
+#### `cc-router models`
+Consulta en tiempo real los lanzamientos de modelos más recientes registrados en Artificial Analysis agrupados por proveedor.
+
+```bash
+cc-router models                     # Top 3 modelos recientes de los proveedores principales
+cc-router models -c 5                # Top 5 modelos por proveedor
+cc-router models --all               # Mostrar todos los proveedores del catálogo
+cc-router models -a 2                # Añadir directamente el modelo en la posición 2
 ```
 
 ---
 
-### `cc-router api-key`
+### 3. Modelos Predeterminados y Enrutamiento por Categoría
 
-Guarda tu API key de OpenRouter en el archivo de configuración (`~/.config/cc-router.conf`).
+Permite fijar modelos por defecto para la sesión global, categorías específicas de Claude Code o directorios particulares:
 
-```
-cc-router api-key sk-or-v1-tu-api-key
-```
-
-Sin argumentos, muestra la key actual (oculta parcialmente):
-
-```
-cc-router api-key
-```
-
----
-
-### `cc-router analysis-key`
-
-Guarda tu API key de **Artificial Analysis** para acceder a funcionalidades avanzadas: ordenar por precio/velocidad/puntuación, ver datos detallados de cada modelo, y validar el máximo de tokens de salida.
-
-```
-cc-router analysis-key aa_tu-api-key
-```
-
-Sin argumentos, muestra la key actual:
-
-```
-cc-router analysis-key
+```bash
+cc-router default                    # Ver todos los defaults actuales
+cc-router default openai/gpt-5.6-sol # Establecer modelo global predeterminado
+cc-router default --opus anthropic/claude-opus-5       # Alias categoría Opus
+cc-router default --sonnet anthropic/claude-sonnet-5   # Alias categoría Sonnet
+cc-router default --haiku anthropic/claude-haiku-5     # Alias categoría Haiku
+cc-router default --subagent openai/gpt-5.6-terra      # Modelo para subagentes
+cc-router default --fast openrouter/auto               # Modelo para tareas rápidas
+cc-router default --dir anthropic/claude-sonnet-5      # Default local para el directorio actual (.cc-router)
 ```
 
 ---
 
-### `cc-router list`
+### 4. Gestión de Perfiles de Contexto (`profile`)
 
-Muestra la lista de modelos guardados con su **ID numérico**, nombre, proveedor y datos de análisis (si se configuró la API key de Artificial Analysis).
+Permite mantener colecciones independientes de modelos, favoritos, tags, notas y defaults (por ejemplo: `work`, `coding`, `writing`, `testing`).
 
-```
-cc-router list
-```
-
-Ejemplo de salida:
-
-```
-ID  MODEL               PROVIDER     PRICE/M  TOK/S    INTEL    CODING
-1   claude-fable-5      anthropic    20       58.306   59.9     76.5
-2   gpt-5.6-sol         openai       11.25    65.767   55.9     77.2
-```
-
-**Banderas:**
-
-| Bandera | Descripción |
-|---|---|
-| `--raw` | Muestra la lista en bruto (solo los slugs, sin formato) |
-| `--verbose` | Muestra cada modelo en formato YAML con todas las evaluaciones disponibles |
-| `--order-by-intelligence` | Ordena por índice de inteligencia (necesita `analysis-key`) |
-| `--order-by-agentic` | Ordena por índice de capacidad agéntica |
-| `--order-by-coding` | Ordena por índice de capacidad de código |
-| `--order-by-speed` | Ordena por velocidad (tokens/segundo) |
-| `--order-by-price` | Ordena por precio (más barato primero; necesita `analysis-key`) |
-| `--order-by-tokens-per-sec` | Ordena por tokens por segundo (más rápido primero; necesita `analysis-key`) |
-
-
----
-
-### `cc-router add`
-
-Agrega un modelo a la lista guardada (`~/.config/openrouter-models.txt`).
-
-```
-cc-router add proveedor/modelo
-```
-
-Ejemplo:
-
-```
-cc-router add anthropic/claude-sonnet-5
+```bash
+cc-router profile                    # Listar perfiles disponibles (* = activo)
+cc-router profile load work          # Cambiar al perfil 'work'
+cc-router profile save work "Entorno de desarrollo" # Guardar configuración actual como perfil
+cc-router profile show work          # Inspeccionar modelos y defaults del perfil 'work'
+cc-router profile copy work testing  # Duplicar perfil
+cc-router profile rename test eval   # Renombrar perfil
+cc-router profile rm testing         # Eliminar perfil
+cc-router profile current            # Mostrar nombre del perfil activo
 ```
 
 ---
 
-### `cc-router rm`
+### 5. Métricas, Comparación y Benchmarks
 
-Elimina un modelo de la lista. Puedes usar el nombre completo o el **ID numérico** de la lista.
+#### `cc-router compare`
+Compara métricas lado a lado entre dos modelos (precios de entrada/salida, velocidad tokens/s, TTFT, índices de inteligencia, coding, MMLU Pro, GPQA, LiveCodeBench, etc.).
 
+```bash
+cc-router compare anthropic/claude-opus-5 openai/gpt-5.6-sol
+cc-router compare 1 3
 ```
-cc-router rm anthropic/claude-sonnet-5
-cc-router rm 3   # elimina el modelo con ID 3
+
+#### `cc-router cost`
+Calcula el costo estimado de una cantidad de tokens para todos los modelos guardados (asumiendo ratio 3:1 entrada/salida).
+
+```bash
+cc-router cost                       # Estimación base para 1,000,000 tokens
+cc-router cost --tokens 50000        # Estimación para 50,000 tokens
+cc-router cost -t 250000             # Estimación para 250,000 tokens
+```
+
+#### `cc-router bench`
+Ejecuta un benchmark real con Claude Code midiendo latencia de respuesta y velocidad de generación (tokens/segundo).
+
+```bash
+cc-router bench -m anthropic/claude-opus-5
+cc-router bench -m 1 -p "Escribe una función de quicksort en Rust" -n 5
+```
+
+#### `cc-router history`
+Consulta el historial de ejecuciones y modelos utilizados.
+
+```bash
+cc-router history                    # Últimas 20 ejecuciones
+cc-router history -n 50              # Últimas 50 ejecuciones
+cc-router history --all              # Historial completo
+```
+
+#### `cc-router check-models`
+Fuerza una comprobación inmediata de nuevos modelos lanzados en Artificial Analysis.
+
+```bash
+cc-router check-models
 ```
 
 ---
 
-### `cc-router default`
+### 6. Configuración, Exportación y Mantenimiento
 
-Configura modelos por defecto para diferentes categorías. Sin argumentos, muestra los valores actuales.
+#### `cc-router api-key`
+Configura o consulta la API key de OpenRouter.
 
-```
-cc-router default                        # muestra defaults actuales
-cc-router default openai/gpt-5.6-sol     # establece default global
-cc-router default --opus anthropic/claude-opus-5
-cc-router default --sonnet anthropic/claude-sonnet-5
-cc-router default --haiku anthropic/claude-haiku-5
-cc-router default --subagent openai/gpt-5.6-terra
-cc-router default --fast openai/gpt-5.6-flash
+```bash
+cc-router api-key sk-or-v1-xxxxxxxxxxxx
+cc-router api-key                    # Muestra la clave actual enmascarada
 ```
 
-Los defaults se guardan en `~/.config/cc-router.conf`.
+#### `cc-router analysis-key`
+Configura o consulta la API key de Artificial Analysis.
+
+```bash
+cc-router analysis-key aa_xxxxxxxxxxxx
+cc-router analysis-key               # Muestra la clave actual
+```
+
+#### `cc-router max-output`
+Define el límite de tokens de salida (`ANTHROPIC_MAX_OUTPUT_TOKENS`).
+
+```bash
+cc-router max-output 32000
+cc-router max-output                 # Muestra el límite configurado
+```
+
+#### `cc-router cache-ttl`
+Configura el tiempo de vida en segundos de la caché de métricas de Artificial Analysis.
+
+```bash
+cc-router cache-ttl 1800             # Caché de 30 minutos (default: 600s / 10m)
+```
+
+#### `cc-router save`
+Persiste las variables de entorno de Claude Code directamente en tu archivo de configuración de shell (`.zshrc`, `.bashrc` o `config.fish`).
+
+```bash
+cc-router save                       # Guarda variables en la configuración de la shell
+cc-router save --show                # Muestra qué variables se exportarían
+cc-router save --force               # Sobrescribe bloque previo sin preguntar
+cc-router save --dry-run             # Simula la escritura
+```
+
+#### `cc-router export` & `cc-router import`
+Exporta o importa la configuración completa y los modelos a/desde un archivo JSON.
+
+```bash
+cc-router export -o backup.json      # Exportar configuración
+cc-router import -i backup.json      # Importar configuración
+```
+
+#### `cc-router purge`
+Restablece `cc-router` a su estado de fábrica original. Elimina perfiles personalizados, limpia claves de API, resetea historiales y desvincula las variables del archivo de shell (requiere confirmación interactiva `y/N` o flag `--force`).
+
+```bash
+cc-router purge                      # Pide confirmación explícita
+cc-router purge --force              # Reseteo forzado sin confirmación
+cc-router purge --dry-run            # Simula las acciones que se ejecutarían
+```
+
+#### `cc-router update`
+Descarga y actualiza automáticamente `cc-router` a la última versión disponible desde el repositorio Git.
+
+```bash
+cc-router update
+```
 
 ---
 
-### `cc-router max-output`
+## ⌨️ Autocompletado (Tab)
 
-Define el número máximo de tokens de salida para Claude Code. Si tienes configurada la API key de Artificial Analysis, validará automáticamente que el valor no exceda el límite del modelo por defecto.
+`cc-router` incluye soporte completo de autocompletado con la tecla `<Tab>`:
 
-```
-cc-router max-output            # muestra el valor actual
-cc-router max-output 32000      # establece 32000 tokens
-```
-
----
-
-### `cc-router help`
-
-Muestra la ayuda completa con todas las opciones y ejemplos.
+- **Zsh (macOS / Linux)**: Autocompletado nativo enriquecido mediante `compdef` con descripciones de comandos, modelos guardados, perfiles y flags.
+- **Bash**: Autocompletado mediante `complete -F`.
+- **Fish**: Script nativo instalado en `~/.config/fish/completions/cc-router.fish`.
 
 ---
 
-## Mantenimiento de la lista de modelos
+## 📄 Licencia
 
-La lista de modelos se guarda en `~/.config/openrouter-models.txt`. Puedes editarla manualmente con cualquier editor de texto. Cada línea es un modelo en formato `proveedor/modelo`.
-
-```txt
-anthropic/claude-opus-5
-openai/gpt-5.6-sol
-openrouter/auto
-```
-
-El **ID numérico** de cada modelo corresponde a su número de línea en este archivo.
-
----
-
-## Funcionalidades avanzadas
-
-### Datos de Artificial Analysis
-
-Al configurar tu API key de Artificial Analysis con `cc-router analysis-key`, el script descarga automáticamente datos comparativos de modelos (precio, velocidad, puntuaciones en benchmarks) y los cachea por 10 minutos. Estos datos se usan para:
-
-- Mostrar columnas adicionales en `cc-router list`
-- Ordenar modelos por precio, velocidad o inteligencia
-- Validar el límite de tokens en `cc-router max-output`
-- Mostrar todas las evaluaciones disponibles en `cc-router list --verbose`
-
----
-
-## Estructura de archivos
-
-```
-cc-router/
-├── cc-router.sh     # Script principal (source para shell)
-├── setup.sh         # Instalador automatizado
-└── README.md        # Este archivo
-```
-
-Archivos de configuración generados en `~/.config/`:
-
-| Archivo | Propósito |
-|---|---|
-| `~/.config/cc-router.conf` | API keys y preferencias (max-output, defaults) |
-| `~/.config/openrouter-models.txt` | Lista de modelos guardados |
-| `~/.config/cc-router-analysis.json` | Caché de datos de Artificial Analysis |
+MIT License. Desarrollado para optimizar el flujo de trabajo con Claude Code y OpenRouter.

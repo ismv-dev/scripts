@@ -1,0 +1,7 @@
+#compdef cc-router
+# =============================================================================
+# Zsh completions for cc-router
+# Place in a directory within your $fpath (e.g. ~/.zfunc/_cc-router)
+# =============================================================================
+
+_cc_router_zsh "$@"
